@@ -1,0 +1,8 @@
+{
+  "url_demandee": "https://www.data.gouv.fr/api/1/datasets/donnees-climatologiques-de-base-horaires/",
+  "url_finale": "https://www.data.gouv.fr/api/1/datasets/donnees-climatologiques-de-base-horaires/",
+  "date_collecte_utc": "2026-11-08T22:25:58.073447+00:00",
+  "code_http": 200,
+  "fichier": "catalogue_horaire.json",
+  "taille_octets": 3458510
+}

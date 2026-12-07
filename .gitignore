@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Tests and tools
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Download cache
+data/brutes/
+
+# Generated data
+data/intermediaires/
+data/preparees/
+data/processed/
+
+# Generated results
+resultats/figures/
+resultats/tableaux/
+
+# Archives and logs
+*.zip
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+
