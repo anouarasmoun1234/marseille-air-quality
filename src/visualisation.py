@@ -1,8 +1,8 @@
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 from matplotlib.colors import Normalize
 
 NOMS_STATIONS = {
@@ -12,6 +12,8 @@ NOMS_STATIONS = {
     "FR03044": "Plombières",
     "FR03053": "L2 Kaddouz",
 }
+
+
 def tracer_comparaison_vent(vitesses, fichier_sortie):
     marseille = vitesses["13055029"]
     marignane = vitesses["13054001"]
@@ -24,10 +26,7 @@ def tracer_comparaison_vent(vitesses, fichier_sortie):
         (marignane, "Marignane"),
     ]:
         valeurs_triees = valeurs.sort_values().to_numpy(dtype=float)
-        proportions = (
-            np.arange(1, len(valeurs_triees) + 1)
-            / len(valeurs_triees)
-        )
+        proportions = np.arange(1, len(valeurs_triees) + 1) / len(valeurs_triees)
 
         axes[0].step(
             valeurs_triees,
@@ -56,8 +55,11 @@ def tracer_comparaison_vent(vitesses, fichier_sortie):
 
     maximum = float(max(marseille.max(), marignane.max()))
     axes[1].plot(
-        [0, maximum], [0, maximum],
-        linestyle="--", color="black", label="Vitesses égales",
+        [0, maximum],
+        [0, maximum],
+        linestyle="--",
+        color="black",
+        label="Vitesses égales",
     )
 
     axes[1].set(
@@ -77,8 +79,7 @@ def tracer_comparaison_vent(vitesses, fichier_sortie):
     )
 
     fig.suptitle(
-        f"Comparaison des stations météo — {len(vitesses):,} heures communes"
-        .replace(",", " ")
+        f"Comparaison des stations météo — {len(vitesses):,} heures communes".replace(",", " ")
     )
     fig.tight_layout()
     fig.savefig(fichier_sortie, dpi=300, bbox_inches="tight")
@@ -87,26 +88,32 @@ def tracer_comparaison_vent(vitesses, fichier_sortie):
 
 
 def tracer_correlations_vent(correlations, fichier_sortie):
-    selection = correlations.loc[
-        correlations["variable_meteo"].eq("vitesse_vent_ms")
-    ]
+    selection = correlations.loc[correlations["variable_meteo"].eq("vitesse_vent_ms")]
 
     periodes = ["Année", "Hiver", "Printemps", "Été", "Automne"]
 
-    coefficients = selection.pivot(
-        index=["id_station", "polluant"],
-        columns="periode",
-        values="rho_spearman",
-    ).reindex(columns=periodes).astype("float64")
+    coefficients = (
+        selection.pivot(
+            index=["id_station", "polluant"],
+            columns="periode",
+            values="rho_spearman",
+        )
+        .reindex(columns=periodes)
+        .astype("float64")
+    )
 
-    couverture = selection.pivot(
-        index=["id_station", "polluant"],
-        columns="periode",
-        values="couverture_paires_pct",
-    ).reindex(
-        index=coefficients.index,
-        columns=periodes,
-    ).astype("float64")
+    couverture = (
+        selection.pivot(
+            index=["id_station", "polluant"],
+            columns="periode",
+            values="couverture_paires_pct",
+        )
+        .reindex(
+            index=coefficients.index,
+            columns=periodes,
+        )
+        .astype("float64")
+    )
 
     annotations = coefficients.copy().astype(object)
 
@@ -115,10 +122,7 @@ def tracer_correlations_vent(correlations, fichier_sortie):
             rho = coefficients.loc[ligne, periode]
             taux = couverture.loc[ligne, periode]
 
-            annotations.loc[ligne, periode] = (
-                f"{rho:+.2f}\n{taux:.1f} %"
-                if pd.notna(rho) else ""
-            )
+            annotations.loc[ligne, periode] = f"{rho:+.2f}\n{taux:.1f} %" if pd.notna(rho) else ""
     polluants = {"no2_ug_m3": "NO₂", "pm10_ug_m3": "PM10"}
 
     etiquettes = [
@@ -154,6 +158,8 @@ def tracer_correlations_vent(correlations, fichier_sortie):
     fig.savefig(fichier_sortie, dpi=300, bbox_inches="tight")
 
     return fig
+
+
 def tracer_cartes_polaires(
     statistiques,
     bornes_vitesse,
@@ -197,9 +203,7 @@ def tracer_cartes_polaires(
     axes_utilises = []
 
     for ax, station in zip(axes.flat, stations):
-        selection = statistiques.loc[
-            statistiques["id_station"].eq(station)
-        ]
+        selection = statistiques.loc[statistiques["id_station"].eq(station)]
 
         medianes = selection.pivot(
             index="classe_vitesse",
@@ -221,9 +225,7 @@ def tracer_cartes_polaires(
 
         valeurs = medianes.to_numpy(dtype=float)
 
-        masque = (
-            effectifs.to_numpy(dtype=float) < effectif_min
-        ) | ~np.isfinite(valeurs)
+        masque = (effectifs.to_numpy(dtype=float) < effectif_min) | ~np.isfinite(valeurs)
 
         matrice = np.ma.array(valeurs, mask=masque)
 
@@ -252,11 +254,7 @@ def tracer_cartes_polaires(
         ax.grid(alpha=0.25)
 
         n_total = int(selection["effectif"].sum())
-        n_affiche = int(
-            selection.loc[
-                selection["effectif"].ge(effectif_min), "effectif"
-            ].sum()
-        )
+        n_affiche = int(selection.loc[selection["effectif"].ge(effectif_min), "effectif"].sum())
 
         ax.set_title(
             f"{NOMS_STATIONS.get(station, station)}\n"
@@ -267,7 +265,7 @@ def tracer_cartes_polaires(
 
         axes_utilises.append(ax)
 
-    for ax in list(axes.flat)[len(stations):]:
+    for ax in list(axes.flat)[len(stations) :]:
         ax.set_visible(False)
 
     fig.colorbar(
@@ -287,6 +285,7 @@ def tracer_cartes_polaires(
     fig.savefig(fichier_sortie, dpi=300, bbox_inches="tight")
     return fig
 
+
 def tracer_cercles_acp(resultats_acp, fichier_sortie):
     styles = {
         "no2_ug_m3": ("NO₂", "#d55e00"),
@@ -300,24 +299,22 @@ def tracer_cercles_acp(resultats_acp, fichier_sortie):
     lignes = int(np.ceil(nombre / 3))
 
     fig, axes = plt.subplots(
-        lignes, 3,
+        lignes,
+        3,
         figsize=(15, 5 * lignes),
         squeeze=False,
         constrained_layout=True,
     )
 
-    for ax, (station, resultat) in zip(
-        axes.flat, resultats_acp.items()
-    ):
+    for ax, (station, resultat) in zip(axes.flat, resultats_acp.items()):
         correlations = resultat["correlations"]
-        variance = resultat["variance"].set_index("axe")[
-            "variance_expliquee_pct"
-        ]
+        variance = resultat["variance"].set_index("axe")["variance_expliquee_pct"]
 
         # Le cercle unité délimite les corrélations possibles.
         ax.add_patch(
             plt.Circle(
-                (0, 0), 1,
+                (0, 0),
+                1,
                 fill=False,
                 color="gray",
                 linewidth=1,
@@ -356,8 +353,7 @@ def tracer_cercles_acp(resultats_acp, fichier_sortie):
         effectif = len(resultat["scores"])
 
         ax.set_title(
-            f"{NOMS_STATIONS.get(station, station)}\n"
-            f"{effectif:,} heures — plan : {cumul:.1f} %"
+            f"{NOMS_STATIONS.get(station, station)}\n{effectif:,} heures — plan : {cumul:.1f} %"
         )
         ax.set_xlabel(f"CP1 ({variance['CP1']:.1f} %)")
         ax.set_ylabel(f"CP2 ({variance['CP2']:.1f} %)")
@@ -370,13 +366,13 @@ def tracer_cercles_acp(resultats_acp, fichier_sortie):
         ax.set_visible(False)
 
     fig.suptitle(
-        "ACP par station — cercles des corrélations\n"
-        "NO₂, PM10 et météorologie à Marignane — 2025",
+        "ACP par station — cercles des corrélations\nNO₂, PM10 et météorologie à Marignane — 2025",
         fontsize=15,
     )
 
     fig.savefig(fichier_sortie, dpi=300, bbox_inches="tight")
     return fig
+
 
 def tracer_evenement_pollution(table, evenement, fichier_sortie, marge_heures=48):
 
@@ -390,8 +386,7 @@ def tracer_evenement_pollution(table, evenement, fichier_sortie, marge_heures=48
     borne_debut, borne_fin = debut - marge, fin + marge
 
     extrait = table.loc[
-        table["date_heure_utc"].ge(borne_debut)
-        & table["date_heure_utc"].lt(borne_fin)
+        table["date_heure_utc"].ge(borne_debut) & table["date_heure_utc"].lt(borne_fin)
     ].copy()
 
     if extrait.empty:
@@ -415,26 +410,23 @@ def tracer_evenement_pollution(table, evenement, fichier_sortie, marge_heures=48
         values="pm10_ug_m3",
     ).reindex(grille)
 
-
     # La météo commune est répétée pour chaque station de pollution.
     # Vérifier cette cohérence avant de garder une seule ligne par heure.
     colonnes_vent = ["vitesse_vent_ms", "direction_analyse_deg"]
 
-    coherence = extrait.groupby("date_heure_utc")[colonnes_vent].nunique(
-        dropna=False
-    )
+    coherence = extrait.groupby("date_heure_utc")[colonnes_vent].nunique(dropna=False)
     if coherence.gt(1).any().any():
         raise ValueError("Données météo différentes pour une même heure.")
 
     vent = (
-        extrait
-        .drop_duplicates("date_heure_utc")
+        extrait.drop_duplicates("date_heure_utc")
         .set_index("date_heure_utc")[colonnes_vent]
         .reindex(grille)
     )
 
     fig, axes = plt.subplots(
-        3, 1,
+        3,
+        1,
         figsize=(14, 9),
         sharex=True,
         gridspec_kw={"height_ratios": [2, 1, 1]},
@@ -483,9 +475,7 @@ def tracer_evenement_pollution(table, evenement, fichier_sortie, marge_heures=48
 
     repere = mdates.AutoDateLocator(minticks=5, maxticks=10)
     axes[2].xaxis.set_major_locator(repere)
-    axes[2].xaxis.set_major_formatter(
-        mdates.DateFormatter("%d/%m\n%H:%M", tz=debut.tzinfo)
-    )
+    axes[2].xaxis.set_major_formatter(mdates.DateFormatter("%d/%m\n%H:%M", tz=debut.tzinfo))
 
     fig.suptitle(
         f"{evenement['titre']}\n"

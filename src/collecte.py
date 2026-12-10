@@ -1,15 +1,23 @@
-
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from itertools import pairwise
 from urllib.parse import urljoin
 from urllib.robotparser import RobotFileParser
+
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
-from .config import BRUTES
-URL_MESURES = "https://api.atmosud.org/observations/stations/mesures"
+
+from .config import (
+    BRUTES,
+    URL_INCIDENTS,
+    URL_MESURES,
+    URL_ROBOTS,
+)
+
+
 def telecharger_json(session, parametres, tentatives=3):
     for tentative in range(tentatives):
         try:
@@ -18,11 +26,9 @@ def telecharger_json(session, parametres, tentatives=3):
                 params=parametres,
                 timeout=(15, 120),
             )
-            if reponse.status_code in {429, 500, 502, 503, 504}:
-                if tentative < tentatives - 1:
-                    time.sleep(5 * (tentative + 1))
-                    continue
-
+            if reponse.status_code in {429, 500, 502, 503, 504} and tentative < tentatives - 1:
+                time.sleep(5 * (tentative + 1))
+                continue
             reponse.raise_for_status()
             return reponse
 
@@ -49,11 +55,8 @@ def collecter_mois(session, station, debut, fin, dossier):
         "only_validate_values": "false",
     }
 
-    
     if fichier.exists() and fichier_provenance.exists():
-        provenance = json.loads(
-            fichier_provenance.read_text(encoding="utf-8")
-        )
+        provenance = json.loads(fichier_provenance.read_text(encoding="utf-8"))
 
         if provenance["parametres"] != parametres:
             raise ValueError(f"Paramètres incompatibles avec le cache : {nom}")
@@ -68,17 +71,17 @@ def collecter_mois(session, station, debut, fin, dossier):
         contenu = reponse.json()
 
         if not isinstance(contenu, dict):
-            raise ValueError(f"{nom} : la réponse n’est pas un objet JSON.")
+            raise TypeError(f"{nom} : format JSON inattendu.")
 
         if not isinstance(contenu.get("mesures"), list):
-            raise ValueError(f"{nom} : liste 'mesures' absente.")
+            raise TypeError(f"{nom} : liste 'mesures' absente.")
 
         temporaire = fichier.with_suffix(".json.part")
         temporaire.write_bytes(reponse.content)
         temporaire.replace(fichier)
 
         provenance = {
-            "date_collecte_utc": datetime.now(timezone.utc).isoformat(),
+            "date_collecte_utc": datetime.now(UTC).isoformat(),
             "url": reponse.url,
             "parametres": parametres,
             "code_http": reponse.status_code,
@@ -92,10 +95,9 @@ def collecter_mois(session, station, debut, fin, dossier):
         )
         origine = "API"
     if not isinstance(contenu, dict):
-        raise ValueError(f"{nom} : format JSON inattendu.")
-
+        raise TypeError(f"{nom} : format JSON inattendu.")
     if not isinstance(contenu.get("mesures"), list):
-        raise ValueError(f"{nom} : liste 'mesures' absente.")
+        raise TypeError(f"{nom} : liste 'mesures' absente.")
 
     nombre = len(contenu["mesures"])
 
@@ -131,19 +133,19 @@ def collecter_annee(stations, annee):
     bilan = []
 
     with requests.Session() as session:
-        session.headers.update({
-            "User-Agent": "ProjetEDA/1.0",
-            "Accept": "application/json",
-        })
+        session.headers.update(
+            {
+                "User-Agent": "ProjetEDA/1.0",
+                "Accept": "application/json",
+            }
+        )
 
         for station in stations:
-            for debut, fin in zip(bornes[:-1], bornes[1:]):
+            for debut, fin in pairwise(bornes):
                 try:
-                    resultat = collecter_mois(
-                        session, station, debut, fin, dossier
-                    )
+                    resultat = collecter_mois(session, station, debut, fin, dossier)
 
-                except (requests.RequestException, ValueError) as erreur:
+                except (requests.RequestException, ValueError, TypeError) as erreur:
                     # Une erreur de collecte n’est pas une absence de données
                     resultat = {
                         "id_station": station,
@@ -168,19 +170,14 @@ def collecter_annee(stations, annee):
 
     return pd.DataFrame(bilan)
 
+
 def recuperer_fichier(session, url, chemin):
-    fichier_provenance = chemin.with_name(
-        chemin.name + ".provenance.json"
-    )
+    fichier_provenance = chemin.with_name(chemin.name + ".provenance.json")
     if chemin.exists() and fichier_provenance.exists():
-        provenance = json.loads(
-            fichier_provenance.read_text(encoding="utf-8")
-        )
+        provenance = json.loads(fichier_provenance.read_text(encoding="utf-8"))
 
         if provenance["url_demandee"] != url:
-            raise ValueError(
-                f"URL incompatible avec le fichier local : {chemin.name}"
-            )
+            raise ValueError(f"URL incompatible avec le fichier local : {chemin.name}")
 
         print("Fichier local réutilisé :", chemin.name)
         return
@@ -200,7 +197,7 @@ def recuperer_fichier(session, url, chemin):
         provenance = {
             "url_demandee": url,
             "url_finale": reponse.url,
-            "date_collecte_utc": datetime.now(timezone.utc).isoformat(),
+            "date_collecte_utc": datetime.now(UTC).isoformat(),
             "code_http": reponse.status_code,
             "fichier": chemin.name,
             "taille_octets": temporaire.stat().st_size,
@@ -216,29 +213,25 @@ def recuperer_fichier(session, url, chemin):
 
     print("Fichier téléchargé :", chemin.name)
 
+
 def collecter_meteo(departement="13", annee=2025):
-    #Récupérer les mesures horaires et le descriptif des variables
+    # Récupérer les mesures horaires et le descriptif des variables
 
     url_catalogue = (
-        "https://www.data.gouv.fr/api/1/datasets/"
-        "donnees-climatologiques-de-base-horaires/"
+        "https://www.data.gouv.fr/api/1/datasets/donnees-climatologiques-de-base-horaires/"
     )
 
     dossier = BRUTES / "meteo"
     dossier.mkdir(parents=True, exist_ok=True)
 
     with requests.Session() as session:
-        session.headers.update({
-            "User-Agent": "ProjetEDA/1.0"
-        })
+        session.headers.update({"User-Agent": "ProjetEDA/1.0"})
 
-        #Récupérer le catalogue
+        # Récupérer le catalogue
         fichier_catalogue = dossier / "catalogue_horaire.json"
         recuperer_fichier(session, url_catalogue, fichier_catalogue)
 
-        catalogue = json.loads(
-            fichier_catalogue.read_text(encoding="utf-8")
-        )
+        catalogue = json.loads(fichier_catalogue.read_text(encoding="utf-8"))
 
         # Chercher le fichier du département couvrant l’année étudiée
         motif = re.compile(
@@ -291,9 +284,10 @@ def collecter_meteo(departement="13", annee=2025):
 
     return fichier_meteo, fichier_documentation
 
+
 def collecter_incidents():
-    url = "https://www.atmosud.org/incidents/historique"
-    url_robots = "https://www.atmosud.org/robots.txt"
+    url = URL_INCIDENTS
+    url_robots = URL_ROBOTS
     agent = "ProjetEDA/1.0"
 
     dossier = BRUTES / "incidents"
@@ -304,9 +298,7 @@ def collecter_incidents():
 
     # Réutiliser une collecte déjà documentée
     if fichier_html.exists() and fichier_provenance.exists():
-        provenance = json.loads(
-            fichier_provenance.read_text(encoding="utf-8")
-        )
+        provenance = json.loads(fichier_provenance.read_text(encoding="utf-8"))
         if provenance["url_demandee"] != url:
             raise ValueError("La provenance ne correspond pas à la source.")
 
@@ -324,9 +316,7 @@ def collecter_incidents():
             regles.parse(robots.text.splitlines())
 
             if not regles.can_fetch(agent, url):
-                raise PermissionError(
-                    "La collecte de cette page est interdite par robots.txt."
-                )
+                raise PermissionError("La collecte de cette page est interdite par robots.txt.")
 
             (dossier / "robots.txt").write_bytes(robots.content)
 
@@ -343,9 +333,7 @@ def collecter_incidents():
             provenance = {
                 "url_demandee": url,
                 "url_finale": reponse.url,
-                "date_collecte_utc": datetime.now(
-                    timezone.utc
-                ).isoformat(),
+                "date_collecte_utc": datetime.now(UTC).isoformat(),
                 "code_http": reponse.status_code,
                 "fichier_brut": fichier_html.name,
             }
@@ -358,19 +346,13 @@ def collecter_incidents():
     # Analyse
     soup = BeautifulSoup(html, "html.parser")
 
-    if soup.select_one(
-        '.pager a[href], a[rel="next"], .pager__item--next a'
-    ):
-        raise ValueError(
-            "Pagination détectée : compléter la collecte avant de poursuivre."
-        )
+    if soup.select_one('.pager a[href], a[rel="next"], .pager__item--next a'):
+        raise ValueError("Pagination détectée : compléter la collecte avant de poursuivre.")
 
     titres = soup.select(".card .field--name-title")
 
     if not titres:
-        raise ValueError(
-            "Aucun événement trouvé : vérifier la structure HTML."
-        )
+        raise ValueError("Aucun événement trouvé : vérifier la structure HTML.")
 
     lignes = []
 
@@ -383,21 +365,19 @@ def collecter_incidents():
 
         if len(dates) != 2 or lien is None:
             raise ValueError(
-                "Structure inattendue pour l’événement : "
-                + titre.get_text(" ", strip=True)
+                "Structure inattendue pour l’événement : " + titre.get_text(" ", strip=True)
             )
 
-        lignes.append({
-            "titre": titre.get_text(" ", strip=True),
-            "territoires": (
-                territoires.get_text(" ", strip=True)
-                if territoires else None
-            ),
-            "debut_source": dates[0]["datetime"],
-            "fin_source": dates[1]["datetime"],
-            "url_evenement": urljoin(url, lien["href"]),
-            "url_liste": url,
-        })
+        lignes.append(
+            {
+                "titre": titre.get_text(" ", strip=True),
+                "territoires": (territoires.get_text(" ", strip=True) if territoires else None),
+                "debut_source": dates[0]["datetime"],
+                "fin_source": dates[1]["datetime"],
+                "url_evenement": urljoin(url, lien["href"]),
+                "url_liste": url,
+            }
+        )
 
     evenements = pd.DataFrame(lignes)
 
@@ -405,12 +385,8 @@ def collecter_incidents():
     if evenements["url_evenement"].duplicated().any():
         raise ValueError("Des événements sont présents plusieurs fois.")
 
-    evenements["debut_utc"] = pd.to_datetime(
-        evenements["debut_source"], utc=True, errors="raise"
-    )
-    evenements["fin_utc"] = pd.to_datetime(
-        evenements["fin_source"], utc=True, errors="raise"
-    )
+    evenements["debut_utc"] = pd.to_datetime(evenements["debut_source"], utc=True, errors="raise")
+    evenements["fin_utc"] = pd.to_datetime(evenements["fin_source"], utc=True, errors="raise")
 
     if (
         evenements[["debut_utc", "fin_utc"]].isna().any().any()

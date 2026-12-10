@@ -1,0 +1,34 @@
+# Paramètres du projet Mistral et qualité de l'air à Marseille.
+# Ce fichier ne contient aucune information secrète.
+
+[paths]
+data_dir = "data"
+brutes = "brutes"
+frozen = "frozen"
+intermediaires = "intermediaires"
+preparees = "preparees"
+resultats_dir = "resultats"
+figures = "figures"
+tableaux = "tableaux"
+
+[sources]
+url_stations = "https://api.atmosud.org/observations/stations"
+url_mesures = "https://api.atmosud.org/observations/stations/mesures"
+url_catalogue_meteo = "https://www.data.gouv.fr/api/1/datasets/"
+url_incidents = "https://www.atmosud.org/incidents/historique"
+url_robots = "https://www.atmosud.org/robots.txt"
+
+[period]
+debut_utc = "2025-01-01T00:00:00Z"
+fin_exclue_utc = "2026-01-01T00:00:00Z"
+
+[stations]
+air = ["FR03006", "FR03014", "FR03043", "FR03044", "FR03053"]
+station_test = "FR03043"
+meteo = "13054001"
+meteo_comparaison = "13055029"
+
+[thresholds]
+vent_faible_ms = 0.5
+comparaison_ms = 5.0
+sensibilite_ms = [3.0, 5.0, 7.0]

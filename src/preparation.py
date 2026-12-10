@@ -3,12 +3,23 @@ import pandas as pd
 
 
 def inventorier_stations_meteo(fichier, debut, fin):
-    
+
     # Lire les variables utiles et comparer la disponibilité par station
     colonnes = [
-        "NUM_POSTE", "NOM_USUEL", "LAT", "LON", "ALTI",
-        "AAAAMMJJHH", "FF", "QFF", "DD", "QDD",
-        "T", "QT", "RR1", "QRR1",
+        "NUM_POSTE",
+        "NOM_USUEL",
+        "LAT",
+        "LON",
+        "ALTI",
+        "AAAAMMJJHH",
+        "FF",
+        "QFF",
+        "DD",
+        "QDD",
+        "T",
+        "QT",
+        "RR1",
+        "QRR1",
     ]
 
     debut = pd.Timestamp(debut)
@@ -38,10 +49,7 @@ def inventorier_stations_meteo(fichier, debut, fin):
             errors="raise",
         )
 
-        dans_periode = (
-            (bloc["date_heure_utc"] >= debut)
-            & (bloc["date_heure_utc"] < fin)
-        )
+        dans_periode = (bloc["date_heure_utc"] >= debut) & (bloc["date_heure_utc"] < fin)
 
         morceaux.append(bloc.loc[dans_periode].copy())
 
@@ -55,17 +63,13 @@ def inventorier_stations_meteo(fichier, debut, fin):
     if meteo.duplicated(cles).any():
         raise ValueError("Doublons station/heure à examiner")
 
-    grille = pd.date_range(
-        debut, fin, freq="h", inclusive="left"
-    )
+    grille = pd.date_range(debut, fin, freq="h", inclusive="left")
 
     if not meteo["date_heure_utc"].isin(grille).all():
         raise ValueError("Horodatages manquants ou hors grille horaire.")
 
     for variable in ["LAT", "LON", "ALTI", "FF", "DD", "T", "RR1"]:
-        meteo[variable] = pd.to_numeric(
-            meteo[variable], errors="raise"
-        )
+        meteo[variable] = pd.to_numeric(meteo[variable], errors="raise")
 
     # Ne pas masquer un changement de localisation pendant la période.
     metadata = ["NOM_USUEL", "LAT", "LON", "ALTI"]
@@ -77,9 +81,7 @@ def inventorier_stations_meteo(fichier, debut, fin):
             "examiner les changements avant de poursuivre."
         )
 
-    meteo["vent_renseigne"] = (
-        meteo["FF"].notna() & meteo["DD"].notna()
-    )
+    meteo["vent_renseigne"] = meteo["FF"].notna() & meteo["DD"].notna()
 
     inventaire = (
         meteo.groupby("NUM_POSTE")
@@ -100,17 +102,17 @@ def inventorier_stations_meteo(fichier, debut, fin):
 
     inventaire["heures_attendues"] = len(grille)
 
-    for variable in ["vitesse", "direction", "vent_complet",
-                     "temperature", "pluie"]:
+    for variable in ["vitesse", "direction", "vent_complet", "temperature", "pluie"]:
         inventaire[f"disponibilite_{variable}_pct"] = (
             100 * inventaire[f"heures_{variable}"] / len(grille)
         ).round(1)
 
     return meteo, inventaire
+
+
 def preparer_qualite_meteo(meteo, stations):
-  
-    #Filtrer les variables météo selon leur qualité et des contrôles
-   
+
+    # Filtrer les variables météo selon leur qualité et des contrôles
 
     table = meteo.loc[meteo["NUM_POSTE"].isin(stations)].copy()
 
@@ -133,17 +135,13 @@ def preparer_qualite_meteo(meteo, stations):
         codes_inconnus = codes.notna() & ~codes.isin([0, 1, 2, 9])
         if codes_inconnus.any():
             raise ValueError(
-                f"{qualite} : codes inconnus "
-                f"{codes.loc[codes_inconnus].unique().tolist()}"
+                f"{qualite} : codes inconnus {codes.loc[codes_inconnus].unique().tolist()}"
             )
 
         qualite_acceptee = codes.isin([0, 1])
 
         # Contrôles élémentaires
-        coherence = (
-            valeurs.notna()
-            & ~valeurs.isin([float("inf"), float("-inf")])
-        )
+        coherence = valeurs.notna() & ~valeurs.isin([float("inf"), float("-inf")])
 
         if variable in ["FF", "RR1"]:
             coherence &= valeurs >= 0
@@ -161,25 +159,24 @@ def preparer_qualite_meteo(meteo, stations):
             presentes = valeurs.loc[index].notna()
             qualite_ok = qualite_acceptee.loc[index]
 
-            bilan.append({
-                "NUM_POSTE": station,
-                "variable": variable,
-                "heures_recues": len(groupe),
-                "valeurs_brutes_presentes": int(presentes.sum()),
-                "exclues_qualite": int(
-                    (presentes & ~qualite_ok).sum()
-                ),
-                "exclues_coherence_apres_qualite": int(
-                    (qualite_ok & presentes & ~coherence.loc[index]).sum()
-                ),
-                "valeurs_retenues": int(retenue.loc[index].sum()),
-            })
+            bilan.append(
+                {
+                    "NUM_POSTE": station,
+                    "variable": variable,
+                    "heures_recues": len(groupe),
+                    "valeurs_brutes_presentes": int(presentes.sum()),
+                    "exclues_qualite": int((presentes & ~qualite_ok).sum()),
+                    "exclues_coherence_apres_qualite": int(
+                        (qualite_ok & presentes & ~coherence.loc[index]).sum()
+                    ),
+                    "valeurs_retenues": int(retenue.loc[index].sum()),
+                }
+            )
 
     return table, pd.DataFrame(bilan)
 
-def integrer_pollution_meteo(
-    pollution, meteo, stations_air, station_meteo, debut, fin
-):
+
+def integrer_pollution_meteo(pollution, meteo, stations_air, station_meteo, debut, fin):
     debut = pd.Timestamp(debut)
     fin = pd.Timestamp(fin)
 
@@ -205,15 +202,9 @@ def integrer_pollution_meteo(
         raise ValueError("Unités absentes ou inattendues : vérifier la source.")
 
     valeurs = pd.to_numeric(air["valeur_numerique"], errors="raise")
-    valeurs_finies = np.isfinite(
-        valeurs.to_numpy(dtype=float, na_value=np.nan)
-    )
+    valeurs_finies = np.isfinite(valeurs.to_numpy(dtype=float, na_value=np.nan))
 
-    retenues = (
-        air["statut_valide"].fillna(False)
-        & valeurs.notna()
-        & valeurs_finies
-    )
+    retenues = air["statut_valide"].fillna(False) & valeurs.notna() & valeurs_finies
 
     air["concentration"] = valeurs.where(retenues)
 
@@ -224,10 +215,12 @@ def integrer_pollution_meteo(
         values="concentration",
     ).reindex(columns=["NO2", "PM10"])
 
-    concentrations = concentrations.rename(columns={
-        "NO2": "no2_ug_m3",
-        "PM10": "pm10_ug_m3",
-    })
+    concentrations = concentrations.rename(
+        columns={
+            "NO2": "no2_ug_m3",
+            "PM10": "pm10_ug_m3",
+        }
+    )
     concentrations.columns.name = None
 
     # Conserver toute la grille, même lorsque les concentrations manquent
@@ -274,15 +267,14 @@ def integrer_pollution_meteo(
     table["station_meteo"] = station_meteo
 
     # Vérifier que la jointure n’a ni multiplié ni supprimé les lignes
-    if (
-        len(table) != len(grille)
-        or table.duplicated(["id_station", "date_heure_utc"]).any()
-    ):
+    if len(table) != len(grille) or table.duplicated(["id_station", "date_heure_utc"]).any():
         raise ValueError("La structure station/heure a été altérée.")
 
     return table
+
+
 def ajouter_variables_exploratoires(table, seuil_vent_faible=0.5):
-   
+
     # Ajouter les variables temporelles et les secteurs de vent.
 
     if seuil_vent_faible <= 0:
@@ -290,9 +282,7 @@ def ajouter_variables_exploratoires(table, seuil_vent_faible=0.5):
 
     resultat = table.copy()
 
-    dates = pd.to_datetime(
-        resultat["date_heure_utc"], utc=True, errors="raise"
-    )
+    dates = pd.to_datetime(resultat["date_heure_utc"], utc=True, errors="raise")
 
     if dates.isna().any():
         raise ValueError("Des horodatages sont manquants.")
@@ -309,10 +299,18 @@ def ajouter_variables_exploratoires(table, seuil_vent_faible=0.5):
     resultat["weekend"] = resultat["jour_semaine"].isin([5, 6])
 
     saisons = {
-        12: "Hiver", 1: "Hiver", 2: "Hiver",
-        3: "Printemps", 4: "Printemps", 5: "Printemps",
-        6: "Été", 7: "Été", 8: "Été",
-        9: "Automne", 10: "Automne", 11: "Automne",
+        12: "Hiver",
+        1: "Hiver",
+        2: "Hiver",
+        3: "Printemps",
+        4: "Printemps",
+        5: "Printemps",
+        6: "Été",
+        7: "Été",
+        8: "Été",
+        9: "Automne",
+        10: "Automne",
+        11: "Automne",
     }
 
     resultat["saison"] = pd.Categorical(
@@ -326,9 +324,7 @@ def ajouter_variables_exploratoires(table, seuil_vent_faible=0.5):
 
     # Préserver la direction originale
     # 360° et 0° correspondent à la même direction.
-    resultat["direction_analyse_deg"] = (direction % 360).where(
-        vitesse.ge(seuil_vent_faible)
-    )
+    resultat["direction_analyse_deg"] = (direction % 360).where(vitesse.ge(seuil_vent_faible))
 
     resultat["secteur_vent"] = "Vitesse manquante"
 
@@ -337,26 +333,24 @@ def ajouter_variables_exploratoires(table, seuil_vent_faible=0.5):
 
     resultat.loc[faible, "secteur_vent"] = "Vent faible"
 
-    resultat.loc[
-        non_faible & direction.isna(), "secteur_vent"
-    ] = "Direction manquante"
+    resultat.loc[non_faible & direction.isna(), "secteur_vent"] = "Direction manquante"
 
     exploitable = non_faible & direction.notna()
 
     secteurs = np.array(["N", "NE", "E", "SE", "S", "SO", "O", "NO"])
 
-    angles = resultat.loc[
-        exploitable, "direction_analyse_deg"
-    ].to_numpy(dtype=float)
+    angles = resultat.loc[exploitable, "direction_analyse_deg"].to_numpy(dtype=float)
 
     indices = np.floor(((angles + 22.5) % 360) / 45).astype(int)
 
     resultat.loc[exploitable, "secteur_vent"] = secteurs[indices]
 
     return resultat
+
+
 def classer_regime_vent(table, seuil_vitesse=5.0):
-    
-    #Identifier les heures de vent soutenu N/NO.
+
+    # Identifier les heures de vent soutenu N/NO.
 
     if seuil_vitesse <= 0:
         raise ValueError("Le seuil de vitesse doit être positif.")
@@ -388,3 +382,122 @@ def classer_regime_vent(table, seuil_vitesse=5.0):
     resultat["regime_vent"] = regime
 
     return resultat
+
+
+def preparer_pollution(raw: pd.DataFrame) -> pd.DataFrame:
+    """Contrôler et préparer les mesures horaires de pollution."""
+
+    pollution = raw.copy()
+
+    cles = ["id_station", "nom_polluant", "date_heure_utc"]
+
+    doublons = pollution.loc[pollution.duplicated(cles, keep=False)].sort_values(cles)
+
+    if not doublons.empty:
+        raise ValueError("Des doublons subsistent : les examiner avant de poursuivre.")
+
+    hors_grille = pollution["date_heure_utc"] != pollution["date_heure_utc"].dt.floor("h")
+
+    if hors_grille.any():
+        raise ValueError("Des horodatages ne sont pas alignés sur la grille horaire.")
+
+    pollution["valeur_numerique"] = pd.to_numeric(pollution["valeur"], errors="coerce")
+
+    pollution["valeur_manquante"] = pollution["valeur"].isna()
+
+    pollution["valeur_non_numerique"] = (
+        pollution["valeur"].notna() & pollution["valeur_numerique"].isna()
+    )
+
+    pollution["statut_valide"] = (
+        pollution["validation"]
+        .astype("string")
+        .str.strip()
+        .str.casefold()
+        .eq("validée")
+        .fillna(False)
+    )
+
+    pollution["valeur_numerique_validee"] = (
+        pollution["valeur_numerique"].notna() & pollution["statut_valide"]
+    )
+
+    return pollution
+
+
+def identifier_interruptions(table, grille):
+    """Identifier les séquences sans valeur numérique validée."""
+
+    interruptions = []
+
+    for (station, polluant), groupe in table.groupby(["id_station", "nom_polluant"]):
+        # Reconstituer la grille horaire complète.
+        disponible = (
+            groupe.set_index("date_heure_utc")["valeur_numerique_validee"]
+            .reindex(grille)
+            .fillna(False)
+            .astype(bool)
+        )
+
+        indisponible = ~disponible
+
+        # Identifier les blocs consécutifs.
+        blocs = indisponible.ne(indisponible.shift()).cumsum()
+
+        for _, sequence in indisponible.groupby(blocs):
+            if not sequence.iloc[0]:
+                continue
+
+            interruptions.append(
+                {
+                    "id_station": station,
+                    "nom_polluant": polluant,
+                    "debut_utc": sequence.index[0],
+                    "fin_exclue_utc": (sequence.index[-1] + pd.Timedelta(hours=1)),
+                    "duree_heures": len(sequence),
+                }
+            )
+
+    colonnes = [
+        "id_station",
+        "nom_polluant",
+        "debut_utc",
+        "fin_exclue_utc",
+        "duree_heures",
+    ]
+
+    return (
+        pd.DataFrame(interruptions, columns=colonnes)
+        .sort_values("duree_heures", ascending=False)
+        .reset_index(drop=True)
+    )
+
+
+def distance_km(lat1, lon1, lat2, lon2):
+    """Distance orthodromique approximative, formule de Haversine."""
+
+    lat1, lon1, lat2, lon2 = map(np.radians, [lat1, lon1, lat2, lon2])
+
+    a = (
+        np.sin((lat2 - lat1) / 2) ** 2
+        + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+    )
+
+    return 6371 * 2 * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
+
+
+def expliquer_decision(ligne):
+    limites = []
+
+    if not ligne["NO2_periode_compatible"]:
+        limites.append("NO₂ absent ou période insuffisante")
+
+    if not ligne["PM10_periode_compatible"]:
+        limites.append("PM10 absent ou période insuffisante")
+
+    return "Candidate — couverture réelle à vérifier" if not limites else "; ".join(limites)
+
+
+def valeurs_distinctes(serie):
+    valeurs = sorted(serie.dropna().astype(str).unique())
+    return ", ".join(valeurs) if valeurs else "Non renseigné"

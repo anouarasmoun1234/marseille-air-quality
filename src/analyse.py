@@ -5,7 +5,7 @@ from sklearn.preprocessing import StandardScaler
 
 
 def comparer_vitesses_meteo(meteo):
-   #Comparer les vitesses de vent sur les heures communes aux stations
+    # Comparer les vitesses de vent sur les heures communes aux stations
     vitesses = meteo.pivot(
         index="date_heure_utc",
         columns="NUM_POSTE",
@@ -16,33 +16,44 @@ def comparer_vitesses_meteo(meteo):
     if communes.empty:
         raise ValueError("Aucune heure commune avec une vitesse renseignée.")
 
-    resume = communes.describe(
-        percentiles=[0.25, 0.5, 0.75, 0.95]
-    ).T
+    resume = communes.describe(percentiles=[0.25, 0.5, 0.75, 0.95]).T
 
-    resume = resume.rename(columns={
-        "count": "heures_communes",
-        "mean": "moyenne_ms",
-        "std": "ecart_type_ms",
-        "min": "minimum_ms",
-        "25%": "q25_ms",
-        "50%": "mediane_ms",
-        "75%": "q75_ms",
-        "95%": "q95_ms",
-        "max": "maximum_ms",
-    })
+    resume = resume.rename(
+        columns={
+            "count": "heures_communes",
+            "mean": "moyenne_ms",
+            "std": "ecart_type_ms",
+            "min": "minimum_ms",
+            "25%": "q25_ms",
+            "50%": "mediane_ms",
+            "75%": "q75_ms",
+            "95%": "q95_ms",
+            "max": "maximum_ms",
+        }
+    )
 
     correlation = communes.corr(method="spearman")
 
     return communes, resume, correlation
+
+
 def resumer_directions(meteo, seuil_vent_faible=0.5):
     if seuil_vent_faible <= 0:
         raise ValueError("Le seuil de vent faible doit être positif.")
 
     secteurs = np.array(["N", "NE", "E", "SE", "S", "SO", "O", "NO"])
     ordre = [
-        "N", "NE", "E", "SE", "S", "SO", "O", "NO",
-        "Vent faible", "Direction manquante", "Vitesse manquante",
+        "N",
+        "NE",
+        "E",
+        "SE",
+        "S",
+        "SO",
+        "O",
+        "NO",
+        "Vent faible",
+        "Direction manquante",
+        "Vitesse manquante",
     ]
 
     table = meteo.copy()
@@ -55,9 +66,7 @@ def resumer_directions(meteo, seuil_vent_faible=0.5):
     mesurable = vitesse.notna() & (vitesse >= seuil_vent_faible)
 
     table.loc[faible, "categorie_vent"] = "Vent faible"
-    table.loc[
-        mesurable & direction.isna(), "categorie_vent"
-    ] = "Direction manquante"
+    table.loc[mesurable & direction.isna(), "categorie_vent"] = "Direction manquante"
 
     exploitable = mesurable & direction.notna()
     # Le modulo traite correctement la continuité entre 360° et 0°
@@ -75,6 +84,8 @@ def resumer_directions(meteo, seuil_vent_faible=0.5):
     pourcentages = effectifs.div(effectifs.sum(axis=1), axis=0) * 100
 
     return effectifs, pourcentages
+
+
 def decrire_concentrations(table):
     donnees = table.melt(
         id_vars=["id_station", "date_heure_utc"],
@@ -83,28 +94,23 @@ def decrire_concentrations(table):
         value_name="concentration",
     )
 
-    resume = (
-        donnees.groupby(["id_station", "polluant"])
-        .agg(
-            heures_total=("concentration", "size"),
-            valeurs_presentes=("concentration", "count"),
-            minimum=("concentration", "min"),
-            q01=("concentration", lambda x: x.quantile(0.01)),
-            q25=("concentration", lambda x: x.quantile(0.25)),
-            mediane=("concentration", "median"),
-            moyenne=("concentration", "mean"),
-            q75=("concentration", lambda x: x.quantile(0.75)),
-            q99=("concentration", lambda x: x.quantile(0.99)),
-            maximum=("concentration", "max"),
-            ecart_type=("concentration", "std"),
-            valeurs_negatives=("concentration", lambda x: (x < 0).sum()),
-            valeurs_nulles_zero=("concentration", lambda x: (x == 0).sum()),
-        )
+    resume = donnees.groupby(["id_station", "polluant"]).agg(
+        heures_total=("concentration", "size"),
+        valeurs_presentes=("concentration", "count"),
+        minimum=("concentration", "min"),
+        q01=("concentration", lambda x: x.quantile(0.01)),
+        q25=("concentration", lambda x: x.quantile(0.25)),
+        mediane=("concentration", "median"),
+        moyenne=("concentration", "mean"),
+        q75=("concentration", lambda x: x.quantile(0.75)),
+        q99=("concentration", lambda x: x.quantile(0.99)),
+        maximum=("concentration", "max"),
+        ecart_type=("concentration", "std"),
+        valeurs_negatives=("concentration", lambda x: (x < 0).sum()),
+        valeurs_nulles_zero=("concentration", lambda x: (x == 0).sum()),
     )
 
-    resume["valeurs_manquantes"] = (
-        resume["heures_total"] - resume["valeurs_presentes"]
-    )
+    resume["valeurs_manquantes"] = resume["heures_total"] - resume["valeurs_presentes"]
 
     return resume
 
@@ -121,26 +127,19 @@ def calculer_correlations_spearman(table):
 
     for station, groupe_station in table.groupby("id_station"):
         groupes = [("Année", groupe_station)]
-        groupes.extend(
-            groupe_station.groupby("saison", observed=True)
-        )
+        groupes.extend(groupe_station.groupby("saison", observed=True))
         for periode, groupe in groupes:
             for polluant in polluants:
                 for variable in variables_meteo:
-                    paires = groupe[
-                        [polluant, variable]
-                    ].dropna()
+                    paires = groupe[[polluant, variable]].dropna()
 
                     n = len(paires)
                     # Une corrélation n’est pas définie si une variable
-                
+
                     if n < 3:
                         rho = float("nan")
                         statut = "Effectif insuffisant"
-                    elif (
-                        paires[polluant].nunique() < 2
-                        or paires[variable].nunique() < 2
-                    ):
+                    elif paires[polluant].nunique() < 2 or paires[variable].nunique() < 2:
                         rho = float("nan")
                         statut = "Variable constante"
                     else:
@@ -149,30 +148,29 @@ def calculer_correlations_spearman(table):
                         rho = rangs[polluant].corr(rangs[variable])
                         statut = "Calculé"
 
-                    resultats.append({
-                        "id_station": station,
-                        "periode": str(periode),
-                        "polluant": polluant,
-                        "variable_meteo": variable,
-                        "rho_spearman": rho,
-                        "nombre_paires": n,
-                        "heures_periode": len(groupe),
-                        "couverture_paires_pct": (
-                            100 * n / len(groupe)
-                        ),
-                        "statut": statut,
-                    })
+                    resultats.append(
+                        {
+                            "id_station": station,
+                            "periode": str(periode),
+                            "polluant": polluant,
+                            "variable_meteo": variable,
+                            "rho_spearman": rho,
+                            "nombre_paires": n,
+                            "heures_periode": len(groupe),
+                            "couverture_paires_pct": (100 * n / len(groupe)),
+                            "statut": statut,
+                        }
+                    )
 
     return pd.DataFrame(resultats)
 
-def calculer_statistiques_polaires(table, polluant, bornes_vitesse): #Résumer un polluant par station, classe de vitesse et secteur du vent.
+
+def calculer_statistiques_polaires(
+    table, polluant, bornes_vitesse
+):  # Résumer un polluant par station, classe de vitesse et secteur du vent.
     bornes = np.asarray(bornes_vitesse, dtype=float)
 
-    if (
-        len(bornes) < 2
-        or not np.isfinite(bornes).all()
-        or not (np.diff(bornes) > 0).all()
-    ):
+    if len(bornes) < 2 or not np.isfinite(bornes).all() or not (np.diff(bornes) > 0).all():
         raise ValueError("Les bornes doivent être finies et croissantes.")
 
     colonnes = [
@@ -188,22 +186,17 @@ def calculer_statistiques_polaires(table, polluant, bornes_vitesse): #Résumer u
         raise ValueError("Aucune observation complète pour cette carte.")
 
     # Ne pas exclure silencieusement les vitesses hors des classes choisies
-    hors_classes = (
-        donnees["vitesse_vent_ms"].lt(bornes[0])
-        | donnees["vitesse_vent_ms"].ge(bornes[-1])
+    hors_classes = donnees["vitesse_vent_ms"].lt(bornes[0]) | donnees["vitesse_vent_ms"].ge(
+        bornes[-1]
     )
 
     if hors_classes.any():
-        raise ValueError(
-            "Certaines vitesses sont hors des classes : adapter les bornes."
-        )
+        raise ValueError("Certaines vitesses sont hors des classes : adapter les bornes.")
 
     # Huit secteurs centrés sur N, NE, E, SE, S, SO, O et NO.
     angles = donnees["direction_analyse_deg"].to_numpy(dtype=float) % 360
 
-    donnees["secteur"] = np.floor(
-        ((angles + 22.5) % 360) / 45
-    ).astype(int)
+    donnees["secteur"] = np.floor(((angles + 22.5) % 360) / 45).astype(int)
 
     donnees["classe_vitesse"] = pd.cut(
         donnees["vitesse_vent_ms"],
@@ -212,16 +205,11 @@ def calculer_statistiques_polaires(table, polluant, bornes_vitesse): #Résumer u
         labels=False,
     )
 
-    statistiques = (
-        donnees.groupby(
-            ["id_station", "classe_vitesse", "secteur"]
-        )[polluant]
-        .agg(
-            effectif="count",
-            mediane="median",
-            q25=lambda x: x.quantile(0.25),
-            q75=lambda x: x.quantile(0.75),
-        )
+    statistiques = donnees.groupby(["id_station", "classe_vitesse", "secteur"])[polluant].agg(
+        effectif="count",
+        mediane="median",
+        q25=lambda x: x.quantile(0.25),
+        q75=lambda x: x.quantile(0.75),
     )
     grille = pd.MultiIndex.from_product(
         [
@@ -233,18 +221,14 @@ def calculer_statistiques_polaires(table, polluant, bornes_vitesse): #Résumer u
     )
 
     statistiques = statistiques.reindex(grille)
-    statistiques["effectif"] = (
-        statistiques["effectif"].fillna(0).astype(int)
-    )
+    statistiques["effectif"] = statistiques["effectif"].fillna(0).astype(int)
 
     return statistiques.reset_index()
 
 
-def comparer_regimes_vent(table):#Comparer les concentrations entre les deux régimes de vent.
+def comparer_regimes_vent(table):  # Comparer les concentrations entre les deux régimes de vent.
     regimes = ["Autres conditions", "N/NO soutenu"]
-    donnees = table.loc[
-        table["regime_vent"].isin(regimes)
-    ].copy()
+    donnees = table.loc[table["regime_vent"].isin(regimes)].copy()
 
     donnees = donnees.melt(
         id_vars=["id_station", "saison", "regime_vent"],
@@ -269,9 +253,7 @@ def comparer_regimes_vent(table):#Comparer les concentrations entre les deux ré
         .reset_index()
     )
 
-    resume["couverture_pct"] = (
-        100 * resume["effectif"] / resume["heures_regime"]
-    )
+    resume["couverture_pct"] = 100 * resume["effectif"] / resume["heures_regime"]
 
     index = ["id_station", "saison", "polluant"]
 
@@ -295,12 +277,8 @@ def comparer_regimes_vent(table):#Comparer les concentrations entre les deux ré
 
     comparaison = pd.DataFrame(index=medianes.index)
 
-    comparaison["n_autres"] = (
-        effectifs["Autres conditions"].fillna(0).astype(int)
-    )
-    comparaison["n_n_no"] = (
-        effectifs["N/NO soutenu"].fillna(0).astype(int)
-    )
+    comparaison["n_autres"] = effectifs["Autres conditions"].fillna(0).astype(int)
+    comparaison["n_n_no"] = effectifs["N/NO soutenu"].fillna(0).astype(int)
 
     comparaison["couverture_autres_pct"] = couvertures["Autres conditions"]
     comparaison["couverture_n_no_pct"] = couvertures["N/NO soutenu"]
@@ -308,22 +286,16 @@ def comparer_regimes_vent(table):#Comparer les concentrations entre les deux ré
     comparaison["mediane_autres"] = medianes["Autres conditions"]
     comparaison["mediane_n_no"] = medianes["N/NO soutenu"]
 
-    comparaison["difference_medianes"] = (
-        comparaison["mediane_n_no"] - comparaison["mediane_autres"]
-    )
+    comparaison["difference_medianes"] = comparaison["mediane_n_no"] - comparaison["mediane_autres"]
 
     # Avertissement descriptif, sans prétendre garantir la fiabilité.
-    comparaison["faible_effectif"] = (
-        comparaison["n_autres"].lt(30)
-        | comparaison["n_n_no"].lt(30)
-    )
+    comparaison["faible_effectif"] = comparaison["n_autres"].lt(30) | comparaison["n_n_no"].lt(30)
 
     return resume, comparaison.reset_index()
 
 
-
 def calculer_acp_par_station(table, variables):
-    #Calculer une ACP centrée-réduite indépendante pour chaque station
+    # Calculer une ACP centrée-réduite indépendante pour chaque station
     resultats = {}
     bilans = []
     axes = [f"CP{i + 1}" for i in range(len(variables))]
@@ -346,9 +318,7 @@ def calculer_acp_par_station(table, variables):
 
         constantes = X.columns[X.nunique().le(1)].tolist()
         if constantes:
-            raise ValueError(
-                f"{station} : variables constantes : {constantes}"
-            )
+            raise ValueError(f"{station} : variables constantes : {constantes}")
         standardisation = StandardScaler()
         Z = standardisation.fit_transform(X)
 
@@ -356,15 +326,13 @@ def calculer_acp_par_station(table, variables):
         modele = PCA(n_components=len(variables), svd_solver="full")
         coordonnees = modele.fit_transform(Z)
 
-        scores = observations[
-            ["date_heure_utc", "id_station", "saison"]
-        ].copy()
+        scores = observations[["date_heure_utc", "id_station", "saison"]].copy()
 
         scores[axes] = coordonnees
 
         # Corrélations de Pearson calculées directement entre les
         # variables standardisées et les coordonnées sur chaque axe.
-              # Calculer la corrélation entre chaque variable et chaque axe.
+        # Calculer la corrélation entre chaque variable et chaque axe.
         correlations = pd.DataFrame(
             np.nan,
             index=variables,
@@ -385,7 +353,7 @@ def calculer_acp_par_station(table, variables):
         # Pour une ACP centrée-réduite, les coefficients des vecteurs
         # propres au carré donnent les contributions à chaque axe.
         contributions = pd.DataFrame(
-            100 * modele.components_.T ** 2,
+            100 * modele.components_.T**2,
             index=variables,
             columns=axes,
         )
@@ -393,13 +361,15 @@ def calculer_acp_par_station(table, variables):
 
         variance_pct = 100 * modele.explained_variance_ratio_
 
-        bilan = pd.DataFrame({
-            "id_station": station,
-            "axe": axes,
-            "effectif": len(X),
-            "variance_expliquee_pct": variance_pct,
-            "variance_cumulee_pct": np.cumsum(variance_pct),
-        })
+        bilan = pd.DataFrame(
+            {
+                "id_station": station,
+                "axe": axes,
+                "effectif": len(X),
+                "variance_expliquee_pct": variance_pct,
+                "variance_cumulee_pct": np.cumsum(variance_pct),
+            }
+        )
         bilans.append(bilan)
 
         resultats[station] = {
@@ -412,3 +382,14 @@ def calculer_acp_par_station(table, variables):
         }
 
     return resultats, pd.concat(bilans, ignore_index=True)
+
+
+def rho_spearman(paires):
+    """Corrélation des rangs, sans test d'indépendance temporelle."""
+
+    if len(paires) < 3 or paires.nunique().le(1).any():
+        return float("nan")
+
+    rangs = paires.rank(method="average")
+
+    return rangs["vitesse_vent_ms"].corr(rangs["pm10_ug_m3"])
